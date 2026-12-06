@@ -26,7 +26,7 @@ export interface AiTaskResult {
  */
 export async function planAiTask(taskType: string, targetId: string, options: any = {}, ownershipContext: any = {}) {
   const model = routeTask(taskType, options);
-  const pricing = getModelPricing(model);
+  const pricing = getModelPricing(model, options.audio === true);
   
   const {
     estimatedInputTokens = 1000,
@@ -99,9 +99,9 @@ export async function executeAiTask(plan: any, prompt: string, parts: any[] = []
 
     const actualCost = estimateAiRunCost({
       estimatedInputTokens: usage?.promptTokenCount || 0,
-      estimatedOutputTokens: usage?.candidatesTokenCount || 0,
+      estimatedOutputTokens: (usage?.candidatesTokenCount || 0) + ((usage as any)?.thoughtsTokenCount || 0),
       estimatedCachedTokens: (usage as any)?.cachedContentTokenCount || 0,
-      pricing: getModelPricing(model || plan.model),
+      pricing: getModelPricing(model || plan.model, parts.some((part) => /^audio\//i.test(part?.inlineData?.mimeType || ""))),
     });
     const result = {
       status: "completed" as const,
@@ -112,6 +112,7 @@ export async function executeAiTask(plan: any, prompt: string, parts: any[] = []
       actualCostUsd: actualCost.estimatedCostUsd,
       usageCalls: [{ model: model || plan.model, provider: String(model || plan.model).startsWith("deepseek") ? "deepseek" : "google", usage, costUsd: actualCost.estimatedCostUsd }],
       model,
+      provider: String(model || plan.model).startsWith("deepseek") ? "deepseek" : "google",
       completedAt: new Date().toISOString(),
       metadata: { ...plan.metadata, shadow: isShadow }
     };

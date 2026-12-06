@@ -1,85 +1,64 @@
-/* global jest, describe, it, expect */
-const buildModule = (responseByModel) => {
+/* global jest, describe, it, expect, globalThis */
+const buildModule = async (invoke, available = true) => {
   jest.resetModules();
-  jest.doMock("firebase/functions", () => ({
-    httpsCallable: jest.fn(),
-  }));
-  jest.doMock("./firebase", () => ({ functions: undefined }));
-  jest.doMock("@google/generative-ai", () => ({
-    GoogleGenerativeAI: jest.fn().mockImplementation(() => ({
-      getGenerativeModel: jest.fn(({ model }) => ({
-        generateContent: jest.fn(async () => {
-          const response = responseByModel[model];
-
-          if (response instanceof Error) {
-            throw response;
-          }
-
-          return { response: Promise.resolve(response || responseByModel.default) };
-        }),
-      })),
-    })),
-  }));
-
-  return import("./ai");
+  const httpsCallable = jest.fn(() => invoke);
+  const functions = {};
+  jest.doMock("firebase/functions", () => ({ httpsCallable }));
+  jest.doMock("./firebase", () => ({ functions: available ? functions : undefined }));
+  return { ...await import("./ai"), httpsCallable, functions };
 };
 
-describe("AI extraction helpers", () => {
-  it("returns parsed AI output plus aggregated token usage across fallback attempts", async () => {
-    const { extractRegistrationFromAudio } = await buildModule({
-      "gemini-2.0-flash": new Error("invalid json"),
-      "gemini-1.5-flash": {
-        text: () => '{"text":"HELLO","intent":"SEARCH"}',
-        usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 7, totalTokenCount: 12 },
-      },
-    });
-    const result = await extractRegistrationFromAudio("base64-audio", "audio/webm", false);
-
+describe("AI extraction through the Firebase gateway", () => {
+  it.each([
+    ["extractFromLabel", "image/jpeg", { brand: "Teste", partNumber: "QA-2048" }],
+    ["extractFromAudio", "audio/webm", { text: "Procure QA-2048", intent: "SEARCH" }],
+    ["extractRegistrationFromAudio", "audio/wav", { partNumber: "QA-2048" }],
+    ["extractCrmInteractionFromAudio", "audio/webm", { transcript: "Enviar a cotação", tasks: [{ title: "Enviar cotação" }] }],
+  ])("sends %s through the callable and reports its execution", async (entry, mimeType, output) => {
+    const usage = { promptTokenCount: 8, candidatesTokenCount: 12, totalTokenCount: 20 };
+    const model = "gemini-3.1-flash-lite";
+    const invoke = jest.fn(async () => ({ data: { output, model, usage, runId: "qa-run-1" } }));
+    const ai = await buildModule(invoke);
+    const originalImage = globalThis.Image;
+    // jsdom does not decode images; simulate its decode-error event.
+    let image;
+    globalThis.Image = class { constructor() { image = this; } };
+    let result;
+    try {
+      const pending = ai[entry]("cWE=", mimeType);
+      if (image) image.onerror();
+      result = await pending;
+    } finally {
+      globalThis.Image = originalImage;
+    }
+    expect(ai.httpsCallable).toHaveBeenCalledWith(ai.functions, "runAiExtraction");
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      parts: [{ inlineData: { mimeType, data: "cWE=" } }],
+      taskType: "client_media_extraction", json: true,
+    }));
+    expect(invoke.mock.calls[0][0]).not.toHaveProperty("model");
     expect(result).toMatchObject({
-      text: "HELLO",
-      intent: "SEARCH",
-    });
-    expect(result.tokenUsage).toEqual({
-      promptTokenCount: 5,
-      candidatesTokenCount: 7,
-      totalTokenCount: 12,
-      cachedContentTokenCount: 0,
-      calls: [
-        {
-          model: "gemini-1.5-flash",
-          source: "direct",
-          step: "generateContent",
-          usage: {
-            promptTokenCount: 5,
-            candidatesTokenCount: 7,
-            totalTokenCount: 12,
-            cachedContentTokenCount: 0,
-          },
-        },
-      ],
-    });
-    expect(result.aiModel).toBe("gemini-1.5-flash");
-  });
-
-  it("propagates original error with errorContext when all models fail", async () => {
-    const quotaError = Object.assign(new Error("RESOURCE_EXHAUSTED: quota exceeded"), { status: 429 });
-    const { extractRegistrationFromAudio } = await buildModule({
-      "gemini-2.0-flash": quotaError,
-      "gemini-1.5-flash": quotaError,
-    });
-    await expect(extractRegistrationFromAudio("base64-audio", "audio/webm", false)).rejects.toMatchObject({
-      message: "RESOURCE_EXHAUSTED: quota exceeded",
+      ...output,
+      aiModel: model,
+      aiRunId: "qa-run-1",
+      tokenUsage: { ...usage, calls: [{ model, source: "gateway" }] },
     });
   });
 
-  it("extracts CRM interaction fields from audio through the shared media path", async () => {
-    const { extractCrmInteractionFromAudio } = await buildModule({
-      "gemini-2.0-flash": {
-        text: () => JSON.stringify({ transcript: "Falamos sobre uma nova cotação.", summary: "Cliente pediu uma cotação.", tasks: [{ title: "Enviar cotação" }] }),
-        usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 12, totalTokenCount: 20 },
-      },
-    });
-    const result = await extractCrmInteractionFromAudio("base64-audio", "audio/webm", { contactName: "Rafael" });
-    expect(result).toMatchObject({ transcript: "Falamos sobre uma nova cotação.", summary: "Cliente pediu uma cotação.", tasks: [{ title: "Enviar cotação" }] });
+  it("does not retry provider calls when the callable rejects the request", async () => {
+    const error = Object.assign(new Error("Monthly AI budget limit reached"), { code: "functions/resource-exhausted" });
+    const invoke = jest.fn().mockRejectedValue(error);
+    const ai = await buildModule(invoke);
+    await expect(ai.extractFromAudio("cWE=")).rejects.toBe(error);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed without Firebase Functions", async () => {
+    const invoke = jest.fn();
+    const ai = await buildModule(invoke, false);
+    await expect(ai.extractFromAudio("cWE=")).rejects.toThrow(/Firebase/);
+    expect(ai.httpsCallable).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
   });
 });

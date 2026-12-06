@@ -1,10 +1,12 @@
 /**
  * Logic to route tasks to the most appropriate model.
  */
+export const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite";
+
 export const MODEL_POLICIES = {
-  LITE: "gemini-1.5-flash",
-  BALANCED: "gemini-2.0-flash", 
-  SRE: "gemini-flash-thinking-latest", 
+  LITE: DEFAULT_GEMINI_MODEL,
+  BALANCED: DEFAULT_GEMINI_MODEL,
+  SRE: DEFAULT_GEMINI_MODEL,
   DEEPSEEK: "deepseek-chat", 
 } as const;
 
@@ -45,13 +47,14 @@ export interface Pricing {
 /**
  * Returns model-specific pricing (Example prices in USD per 1M tokens)
  */
-export function getModelPricing(model: string): Pricing {
+export function getModelPricing(model: string, audio = false): Pricing {
   const catalog: Record<string, Pricing> = {
+    [DEFAULT_GEMINI_MODEL]: { inputUsdPer1M: audio ? 0.5 : 0.25, outputUsdPer1M: 1.5, cachedInputUsdPer1M: audio ? 0.05 : 0.025, currency: "USD", source: "provider_catalog_estimate", priceVersion: "2026-12" },
     "gemini-2.0-flash": { inputUsdPer1M: 0.15, outputUsdPer1M: 0.6, currency: "USD", source: "provider_catalog_estimate", priceVersion: "2026-01" },
     "gemini-1.5-flash": { inputUsdPer1M: 0.075, outputUsdPer1M: 0.3, currency: "USD", source: "provider_catalog_estimate", priceVersion: "2026-01" },
     "gemini-2.0-flash-thinking": { inputUsdPer1M: 0.15, outputUsdPer1M: 0.6, currency: "USD", source: "provider_catalog_estimate", priceVersion: "2026-01" },
     "deepseek-chat": { inputUsdPer1M: 0.1, outputUsdPer1M: 0.2, currency: "USD", source: "provider_catalog_estimate", priceVersion: "2026-01" },
   };
   
-  return catalog[model] || catalog["gemini-2.0-flash"];
+  return catalog[model] || catalog[DEFAULT_GEMINI_MODEL];
 }

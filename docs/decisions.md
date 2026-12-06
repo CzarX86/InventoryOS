@@ -17,7 +17,7 @@ active_decisions:
     status: Active
   - id: client_side_gemini
     name: Direct Gemini API Calls (Client-Side)
-    status: Active
+    status: Superseded
   - id: lint_only_changed
     name: ESLint on Changed Files Only
     status: Active
@@ -176,11 +176,11 @@ Location: `system_usage/ai_usage_summary_{YYYYMM}`
 - **Implications**: Requires abstraction layer for switching models and tracking specific performance/costs.
 - **Status**: Active.
 
-## Decision: Direct Gemini API Calls (Client-Side)
-- **Decision**: Call Gemini API directly from the client using `NEXT_PUBLIC_GEMINI_API_KEY`.
-- **Reason**: Faster interaction for the user and reduced load on server-side functions for simple AI tasks.
-- **Implications**: API key security must be monitored (client-side restriction); high-volume tasks should remain server-side.
-- **Status**: Active.
+## Decision: Server-only Gemini and explicit secret rotation
+- **Decision**: All app media extraction goes through the approved-user Firebase callable. Use the stable Gemini 3.1 Flash-Lite API for image/audio, including compatibility with cached clients that send Gemini 1.5/2.0 IDs. Deploy verifies secret metadata only; provision or rotate versions as a separate action.
+- **Reason**: Preserve quota and audit controls, remove provider keys from builds, and stop creating billed copies on every deploy.
+- **Implications**: The FinOps catalog uses [Google standard pricing](https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite); audio uses the audio rate as a conservative estimate for the full input when no modality split is used. Verify the key and model in staging before promotion. [Lifecycle and capabilities](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite) must be checked before the next migration. Follow the release runbook for rotation and approval before permanent cleanup, including rollback references.
+- **Status**: Proposed in the local correction branch; staging verification pending.
 
 ## Decision: ESLint on Changed Files Only
 - **Decision**: CI only runs ESLint on files that were modified in the PR.
@@ -259,7 +259,7 @@ Location: `system_usage/ai_usage_summary_{YYYYMM}`
 ## Decision: Central AI gateway with measured-vs-estimated cost labels
 - **Decision**: Configured browser AI requests use the `runAiExtraction` callable and the server planner. Cost records distinguish measured token usage from estimates and persist the pricing catalog source/version used for calculation.
 - **Reason**: Prevent provider credentials from being part of the normal browser execution path and make every model call observable through one ledger. Token-based cost is more precise than fixed per-operation estimates but is still not a provider invoice.
-- **Implications**: Firebase Functions and provider secrets must be configured for production AI. Official invoice reconciliation is optional and requires BigQuery Billing Export configuration. Direct client fallback is retained only for existing test/local compatibility when Functions are unavailable.
+- **Implications**: Firebase Functions and provider secrets must be configured for production AI. Official invoice reconciliation is optional and requires BigQuery Billing Export configuration. The direct client fallback is removed; automated tests mock the callable or the backend provider rather than shipping a key.
 - **Follow-up implementation**: `reconcileAiBillingExport` now performs the optional BigQuery reconciliation when `BILLING_EXPORT_PROJECT_ID`, `BILLING_EXPORT_DATASET` and `BILLING_EXPORT_TABLE` are configured; the Admin UI keeps official cost distinct from token-ledger cost.
 - **Follow-up implementation**: Optional provider secrets are not bound to callable Functions unless configured, so the absence of `DEEPSEEK_API_KEY` does not block a Gemini-only deployment.
 - **Status**: Active.

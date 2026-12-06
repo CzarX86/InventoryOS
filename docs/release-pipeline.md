@@ -89,7 +89,6 @@ Crie dois environments no repositório: `staging` e `production`.
 | Secret | Descrição |
 |---|---|
 | `FIREBASE_SERVICE_ACCOUNT` | JSON completo da service account com permissão para deploy de Hosting, Firestore, Storage e Functions |
-| `NEXT_PUBLIC_GEMINI_API_KEY` | Chave do Gemini embutida no bundle público — restrinja por HTTP referrer aos domínios de hosting (`*.web.app` do projeto) |
 
 ### Secrets do runtime das Cloud Functions
 
@@ -100,9 +99,24 @@ As Functions de controle de acesso e processamento WhatsApp usam Secret Manager 
 | `PLATFORM_OWNER_EMAIL` | E-mail Google verificado do proprietário que recebe acesso inicial e fica oculto na plataforma |
 | `PLATFORM_ADMIN_EMAIL` | E-mail Google verificado do administrador inicial, que recebe acesso administrativo e permanece visível na gestão de usuários |
 | `PLATFORM_WORKSPACE_ID` | Identificador estável do workspace compartilhado por todos os usuários aprovados |
-| `GEMINI_API_KEY` | Chave usada pelas Functions para tarefas de IA; o workflow a sincroniza a partir do secret `NEXT_PUBLIC_GEMINI_API_KEY` do GitHub |
+| `GEMINI_API_KEY` | Chave Gemini exclusiva do servidor, sem dependência de referrer do navegador |
 
-Esses secrets também devem existir nos environments `staging` e `production` do GitHub. Os workflows os sincronizam com o Secret Manager do respectivo projeto Firebase antes do deploy.
+O deploy padrão só lê metadados: exige que a versão mais recente de cada segredo esteja `ENABLED`. A conta de deploy precisa de `secretmanager.versions.get` (e das permissões que o Firebase CLI já usa para vincular os secrets). A conta de runtime das Functions continua precisando de `secretmanager.versions.access`. A etapa de verificação não acessa valores nem cria versões. Os workflows não precisam das cópias desses quatro valores no GitHub.
+
+**Provisionamento e rotação (fora do deploy):** um operador autorizado cria o segredo e sua primeira versão pelo Secret Manager se não existirem; para mudar um valor existente, cria explicitamente uma única versão no projeto certo. Não recrie as versões se o valor não mudou. Para Gemini, prepare uma chave do projeto com uso restrito à API Gemini e compatível com chamadas do servidor. Não reutilize como chave final uma credencial distribuída no bundle antigo. Não copie credenciais para o Git ou para logs.
+
+**Aceite em staging (antes de produção):**
+
+1. Verifique metadados das quatro versões e se a chave de servidor está liberada para o modelo. Com um usuário Google aprovado em staging e arquivos sintéticos, faça um novo teste na UI: no Inventário, fotografe uma etiqueta impressa “TESTE | Modelo QA-2048 | P/N QA-2048” e confirme a extração do modelo/P/N; no CRM, grave “Enviar a cotação QA-2048” em um contato de QA. Confira a transcrição e a sugestão de tarefa, sem gravar dados de cliente real.
+2. Nos logs de `runAiExtraction` ou em `ai_runs`, confirme as duas execuções com `runId`, modelo `gemini-3.1-flash-lite` e registro de uso; no navegador, confirme que a chamada foi à Function e não ao Gemini. O CI local cobre a chamada e o orçamento com mocks; isso **não** substitui o aceite autenticado com o provedor. O antigo teste que chamava o provedor diretamente com uma chave pública foi removido.
+3. Compare os números das últimas versões antes/depois de dois deploys normais sem rotação (ou verifique no Admin Activity a ausência de `SecretManagerService.AddSecretVersion`); o resultado esperado é zero versões novas. Não abra PR ainda se não quiser disparar o deploy automático de staging.
+4. Depois de validar staging, repita o procedimento de chave/aceite em produção em janela aprovada. Só revogue a credencial antiga após validar a nova e considerar revisão de rollback. Para reduzir a cobrança já existente, mapeie referências das Functions, revisões do Cloud Run e outros consumidores primeiro. Desabilite versões sem uso em uma janela de teste; desabilitar não elimina a cobrança de armazenamento. Destruição é uma decisão separada, exige aprovação e não deve fazer parte do deploy.
+
+### Workflow manual: Maintain runtime secrets
+
+- Rode **plan** por projeto e segredo. Ele só inspeciona metadados e sinaliza possíveis candidatos; não decide se a versão está sem uso. Verifique Functions Gen 1/Gen 2, todas as revisões Cloud Run mantidas para rollback (inclusive sem tráfego), aliases, integrações e consumidores em outros projetos. Se não for possível comprovar o desuso, mantenha a versão. Não execute junto com deploy/rotação.
+- Depois da revisão, use **disable** com IDs numéricos exatos e confirmação no formato `DISABLE <projeto> <segredo> <IDs separados por vírgula>`. Faça o aceite funcional e aguarde sua janela de rollback. Use **destroy** e `DESTROY …` apenas com autorização para os IDs exatos, versões ainda desabilitadas e destruição adiada já configurada no segredo por no mínimo sete dias. O pipeline não habilita essa configuração nem amplia IAM. O comando programa a destruição; confira a data e o desfecho no Secret Manager antes de atribuir economia à limpeza.
+- A ação executa apenas de `main`, usa a aprovação do ambiente quando configurada e protege a versão mais recente, duas versões habilitadas e versões com menos de 14 dias. A identidade de manutenção precisa das permissões de metadados e, para aplicação, das permissões pontuais para desativar/destruir os segredos alvo. O deploy normal nunca chama essa ação.
 
 ### Billing Export opcional
 

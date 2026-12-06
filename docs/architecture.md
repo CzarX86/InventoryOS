@@ -6,7 +6,7 @@
 - **Styling**: `Tailwind CSS`, `shadcn/ui` for new components.
 - **PWA**: PWA integration for mobile-first operational access.
 - **State Management**: React Context, Firebase Hooks.
-- **AI Integration**: Client-side Gemini SDK for immediate interaction.
+- **AI Integration**: Authenticated Firebase callable; provider credentials are never sent to the browser.
 
 ### 2. Backend / Infrastructure: Firebase (Google Cloud)
 - **Auth**: Firebase Authentication (Email/Password, Google).
@@ -221,6 +221,6 @@ The WhatsApp batch pipeline still stores an immutable CRM timeline event, but op
 
 ## AI Gateway and Cost Ledger
 
-Client-side extraction delegates to `runAiExtraction` whenever the Firebase Functions client is configured. The callable enforces approved access, payload limits, allowed model prefixes and the monthly budget kill switch through the existing planner. Each run persists provider, model, pricing source/version, estimated tokens, measured usage and calculated token cost in `ai_runs`; `aggregateAiUsage` maintains the monthly summary used by Admin. This is a token-cost ledger, distinct from the official provider invoice; the optional Billing Export reconciler supplies that second source when configured.
+Browser extraction exclusively uses `runAiExtraction` and fails closed when the callable is unavailable. The callable maps legacy browser model IDs to the supported server model during rollout and enforces approved access, payload limits, an allowlist of models and the monthly budget kill switch through the existing planner. Each run persists provider, model, pricing source/version, estimated tokens, measured usage and calculated token cost in `ai_runs`; `aggregateAiUsage` maintains the monthly summary used by Admin. This is a token-cost ledger, distinct from the official provider invoice; the optional Billing Export reconciler supplies that second source when configured.
 
 The optional `reconcileAiBillingExport` scheduled function queries a configured BigQuery Billing Export table once per day, filters AI services, normalizes gross cost and credits, and stores monthly official totals in `system_billing_reconciliation` and `system_usage`. Missing `BILLING_EXPORT_PROJECT_ID`, `BILLING_EXPORT_DATASET` or `BILLING_EXPORT_TABLE` disables the job safely, so local and unconfigured staging environments continue to work without BigQuery access.

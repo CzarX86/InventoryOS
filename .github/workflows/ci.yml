@@ -43,6 +43,11 @@ jobs:
       - name: Run tests
         run: pnpm exec jest --runInBand
 
+      - name: Test read-only deploy preflight
+        run: |
+          bash scripts/test-runtime-secrets.sh
+          python3 scripts/test-maintain-runtime-secrets.py
+
   lint:
     name: Lint Changed Files
     runs-on: ubuntu-latest
@@ -134,7 +139,7 @@ jobs:
         run: npm install
 
       - name: Run tests
-        run: npm test || echo "No tests defined yet"
+        run: npm test -- --runInBand
 
   e2e:
     name: E2E Smoke Tests

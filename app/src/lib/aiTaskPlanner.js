@@ -53,7 +53,7 @@ export async function executeAiTask(plan, prompt, parts = [], options = {}) {
   try {
     const { output, usage, model } = await generateStructuredOutput(
       prompt, 
-      plan.model || "gemini-2.0-flash", 
+      plan.model,
       parts, 
       { json: true, ...options }
     );

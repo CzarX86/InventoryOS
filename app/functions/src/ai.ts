@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { DEFAULT_GEMINI_MODEL } from "./modelRouter";
 
 /**
  * AI Core for Cloud Functions.
@@ -7,21 +8,21 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 export function getAiModelConfig(modelName: string, options: any = {}) {
   const config: any = { model: modelName };
   if (options.json) {
-    config.generationConfig = { response_mime_type: "application/json" };
+    config.generationConfig = { responseMimeType: "application/json" };
   }
   return config;
 }
 
-export async function generateStructuredOutput(prompt: string, modelName = "gemini-2.0-flash", parts: any[] = [], options: any = {}) {
+export async function generateStructuredOutput(prompt: string, modelName = DEFAULT_GEMINI_MODEL, parts: any[] = [], options: any = {}) {
   const geminiApiKey = process.env.GEMINI_API_KEY;
   const deepseekApiKey = process.env.DEEPSEEK_API_KEY;
 
-  if (modelName.startsWith("deepseek-") && deepseekApiKey) {
+  if (modelName.startsWith("deepseek-") && deepseekApiKey && parts.length === 0) {
     return generateDeepSeekStructuredOutput(prompt, modelName, parts, { ...options, deepseekApiKey });
   }
 
-  if (modelName.startsWith("deepseek-") && geminiApiKey) {
-    return generateGeminiStructuredOutput(prompt, "gemini-2.0-flash", parts, { ...options, geminiApiKey });
+  if (modelName.startsWith("deepseek-")) {
+    return generateGeminiStructuredOutput(prompt, DEFAULT_GEMINI_MODEL, parts, { ...options, geminiApiKey });
   }
   return generateGeminiStructuredOutput(prompt, modelName, parts, { ...options, geminiApiKey });
 }
@@ -42,6 +43,9 @@ async function generateGeminiStructuredOutput(prompt: string, modelName: string,
       promptTokenCount: response.usageMetadata.promptTokenCount,
       candidatesTokenCount: response.usageMetadata.candidatesTokenCount,
       totalTokenCount: response.usageMetadata.totalTokenCount,
+      // The SDK type predates Gemini thinking metadata returned by the API.
+      thoughtsTokenCount: "thoughtsTokenCount" in response.usageMetadata && typeof response.usageMetadata.thoughtsTokenCount === "number"
+        ? response.usageMetadata.thoughtsTokenCount : 0,
       cachedContentTokenCount: response.usageMetadata.cachedContentTokenCount || 0
     } : null;
 

@@ -16,6 +16,7 @@ jest.mock("@google/generative-ai", () => ({
 }));
 
 import { generateStructuredOutput } from "./ai";
+import { DEFAULT_GEMINI_MODEL } from "./modelRouter";
 
 describe("generateStructuredOutput", () => {
   const originalGeminiKey = process.env.GEMINI_API_KEY;
@@ -35,7 +36,7 @@ describe("generateStructuredOutput", () => {
 
     const result = await generateStructuredOutput("{}", "deepseek-chat");
 
-    expect(result.model).toBe("gemini-2.0-flash");
+    expect(result.model).toBe(DEFAULT_GEMINI_MODEL);
     expect(result.output).toEqual({ ok: true });
   });
 });

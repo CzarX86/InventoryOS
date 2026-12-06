@@ -156,7 +156,7 @@ Como usar:
 - **Database/Auth:** Firebase (Firestore, Auth, Storage, Hosting)
 - **Functions:** Firebase Cloud Functions v2 (Node.js 22 LTS), trigger em `onDocumentCreated`
 - **Push Notifications:** Firebase Cloud Messaging (FCM) + VAPID
-- **AI:** Google Generative AI SDK (Gemini) — chamado do lado do cliente via `NEXT_PUBLIC_GEMINI_API_KEY`
+- **AI:** Gemini no servidor via callable `runAiExtraction`; sem chave Gemini no frontend
 - **Package manager:** pnpm
 - **Testes:** Jest
 
