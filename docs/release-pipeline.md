@@ -226,3 +226,18 @@ Configurações recomendadas para `main`:
 - Bloquear push direto para `main`
 
 > Se o repositório for privado, branch protection com required checks exige plano pago no GitHub.
+
+## Runtime secret synchronization and cost
+
+Staging and production use `app/scripts/sync-runtime-secrets.ts` to compare the
+configured values with the latest Secret Manager versions. Deploys create a new
+version only on a change. A failed read stops the deployment. The deployment
+identity needs permission to list secrets and access their versions, as well as
+the existing Firebase permissions to create or update them. Secret values are
+never printed by the script.
+
+Secret Manager bills enabled and disabled versions per location. Review the
+version inventory and function and Cloud Run revision references periodically.
+Destroy only verified duplicates that are no longer needed by live or recent
+rollback revisions. Destruction is irreversible. See
+https://cloud.google.com/secret-manager/pricing for current pricing.

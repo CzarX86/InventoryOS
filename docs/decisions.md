@@ -298,3 +298,10 @@ Location: `system_usage/ai_usage_summary_{YYYYMM}`
 - **Project Context**: [agent_context.md](file:///Users/juliocezar/Dev/personal/InventoryOS/docs/agent_context.md)
 - **Architecture Overview**: [architecture.md](file:///Users/juliocezar/Dev/personal/InventoryOS/docs/architecture.md)
 - **Expansion Track Plan**: [expansion-track-plan.md](file:///Users/juliocezar/Dev/personal/InventoryOS/docs/expansion-track-plan.md)
+
+## Decision: Avoid redundant runtime secret versions
+
+- **Decision**: Deploy workflows compare the four managed runtime secrets with the latest Secret Manager values and create a version only when a value changes. Failed reads stop the deployment before any writes.
+- **Reason**: Active versions incur storage charges, including disabled versions. Repeated writes on every deployment accumulated hundreds of versions.
+- **Implications**: Staging deployments are serialized to avoid concurrent secret writes. Keep versions used by live functions and recent rollback revisions. Review old versions before destruction because destruction is irreversible.
+- **Status**: Active.

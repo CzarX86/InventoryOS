@@ -14,8 +14,8 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: deploy-staging-${{ github.event.workflow_run.head_branch || github.ref_name }}
-  cancel-in-progress: true
+  group: deploy-staging
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -96,20 +96,17 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
+      - name: Setup Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+
       - name: Setup Firebase CLI
         run: npm install --global firebase-tools
 
       - name: Configure platform runtime secrets
         shell: bash
         run: |
-          test -n "$PLATFORM_OWNER_EMAIL"
-          test -n "$PLATFORM_ADMIN_EMAIL"
-          test -n "$PLATFORM_WORKSPACE_ID"
-          test -n "$NEXT_PUBLIC_GEMINI_API_KEY"
-          printf '%s' "$PLATFORM_OWNER_EMAIL" | firebase functions:secrets:set PLATFORM_OWNER_EMAIL --project "$NEXT_PUBLIC_FIREBASE_PROJECT_ID" --data-file - --non-interactive
-          printf '%s' "$PLATFORM_ADMIN_EMAIL" | firebase functions:secrets:set PLATFORM_ADMIN_EMAIL --project "$NEXT_PUBLIC_FIREBASE_PROJECT_ID" --data-file - --non-interactive
-          printf '%s' "$PLATFORM_WORKSPACE_ID" | firebase functions:secrets:set PLATFORM_WORKSPACE_ID --project "$NEXT_PUBLIC_FIREBASE_PROJECT_ID" --data-file - --non-interactive
-          printf '%s' "$NEXT_PUBLIC_GEMINI_API_KEY" | firebase functions:secrets:set GEMINI_API_KEY --project "$NEXT_PUBLIC_FIREBASE_PROJECT_ID" --data-file - --non-interactive
+          pnpm exec tsc --ignoreConfig --target ES2022 --module node16 --moduleResolution node16 --types node --skipLibCheck --outDir "$RUNNER_TEMP/inventory-runtime-secrets" scripts/sync-runtime-secrets.ts
+          node "$RUNNER_TEMP/inventory-runtime-secrets/sync-runtime-secrets.js"
 
       - name: Install functions dependencies
         run: npm install
