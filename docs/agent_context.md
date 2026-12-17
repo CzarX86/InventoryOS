@@ -91,3 +91,20 @@ InventoryOS is an operational platform currently focused on inventory and item m
 - **System Structure**: [architecture.md](file:///Users/juliocezar/Dev/personal/InventoryOS/docs/architecture.md)
 - **Decision Log**: [decisions.md](file:///Users/juliocezar/Dev/personal/InventoryOS/docs/decisions.md)
 - **Deep Evolution Plan**: [expansion-track-plan.md](file:///Users/juliocezar/Dev/personal/InventoryOS/docs/expansion-track-plan.md)
+
+## Auditoria Google Cloud de 16/12/2026
+
+A fatura de novembro da conta consultada totalizou R$ 150,21. O Secret Manager
+representou R$ 147,44, incluindo R$ 140,69 dos dois projetos InventoryOS.
+Os deploys criavam versões repetidas de quatro segredos em cada execução.
+
+Foram destruídas 365 versões com conteúdo idêntico, após conferir as referências
+das funções e das revisões recentes. As 66 funções dos dois projetos estavam
+ativas e suas versões referenciadas permaneciam habilitadas após a limpeza.
+Versões com conteúdo diferente foram preservadas. Revisões históricas mais
+antigas podem depender das versões destruídas.
+
+Os workflows passam a comparar os valores antes de criar versões. A estimativa
+para um mês completo, com uso semelhante, é de R$ 9–12 para InventoryOS e
+R$ 16–20 para a conta consultada. A estimativa inclui os demais projetos
+observados, usa o câmbio da fatura de novembro e varia com uso, impostos e câmbio.
